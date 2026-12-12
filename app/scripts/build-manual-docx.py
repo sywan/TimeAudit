@@ -1,12 +1,14 @@
 """Build the printable Time Audit manuals from their Markdown sources.
 
-Run with Python 3 and python-docx. Convert the resulting DOCX files to PDF
-with LibreOffice; the PDF files shipped on GitHub Pages are generated from
-these DOCX sources.
+Build the PDF first. The Chinese Word download embeds its verified PDF pages
+for reliable display across Word and LibreOffice; the English Word file remains
+text based. Run with Python 3, python-docx, and pdftoppm.
 """
 
 from pathlib import Path
 import re
+import subprocess
+import tempfile
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -59,7 +61,7 @@ def build(language):
     section.header_distance = Cm(1.1)
     section.footer_distance = Cm(1.05)
 
-    east = "Heiti TC" if language == "zh-TW" else "Arial"
+    east = "STSong" if language == "zh-TW" else "Arial"
     western = east if language == "zh-TW" else "Arial"
     normal = doc.styles["Normal"]
     set_font(normal, western, east, 10.5 if language == "zh-TW" else 10.25)
@@ -90,7 +92,7 @@ def build(language):
 
     footer = section.footer.paragraphs[0]
     footer.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    footer.add_run("V1.20.1  ·  ")
+    footer.add_run("V1.30  ·  ")
     field = OxmlElement("w:fldSimple")
     field.set(qn("w:instr"), "PAGE")
     footer._p.append(field)
@@ -133,5 +135,31 @@ def build(language):
 
 
 if __name__ == "__main__":
-    build("zh-TW")
+    # The bundled LibreOffice renderer cannot display the macOS Chinese
+    # fonts from a text-based DOCX. Preserve the verified, readable PDF pages
+    # in the Chinese Word download; the Markdown and PDF remain text based.
+    pdf = PUBLIC / "USER-MANUAL.zh-TW.pdf"
+    if not pdf.exists():
+        raise SystemExit("Build USER-MANUAL.zh-TW.pdf first")
+    with tempfile.TemporaryDirectory(prefix="timeaudit-manual-") as temporary:
+        prefix = Path(temporary) / "page"
+        subprocess.run(["pdftoppm", "-png", "-r", "144", str(pdf), str(prefix)], check=True)
+        picture_doc = Document()
+        section = picture_doc.sections[0]
+        section.page_width, section.page_height = Cm(21), Cm(29.7)
+        section.top_margin = section.bottom_margin = section.left_margin = section.right_margin = Cm(0)
+        normal = picture_doc.styles["Normal"]
+        normal.paragraph_format.space_after = Pt(0)
+        normal.paragraph_format.space_before = Pt(0)
+        normal.paragraph_format.line_spacing = 1
+        from docx.enum.text import WD_BREAK
+        pages = sorted(Path(temporary).glob("page-*.png"))
+        for index, page in enumerate(pages):
+            paragraph = picture_doc.add_paragraph()
+            paragraph.add_run().add_picture(str(page), width=Cm(21), height=Cm(29.7))
+            if index < len(pages) - 1:
+                paragraph.add_run().add_break(WD_BREAK.PAGE)
+        picture_doc.core_properties.title = "Time Audit 使用手冊 V1.30"
+        picture_doc.core_properties.author = "Shu-Yen Wan"
+        picture_doc.save(PUBLIC / "USER-MANUAL.zh-TW.docx")
     build("en")

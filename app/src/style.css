@@ -237,3 +237,11 @@
 .drive-backup-preview{margin-top:13px;padding:13px;border:1px solid #d8e8f0;background:#f4f9fc;border-radius:9px;font-size:.6875rem;color:#506f82}
 .drive-backup-preview p{margin:7px 0;line-height:1.6}
 @media(max-width:760px){.calendar-import-range{grid-template-columns:repeat(2,minmax(0,1fr))}.calendar-import-range button{grid-column:1/-1}.calendar-import-fields{grid-template-columns:minmax(0,1fr)}.calendar-actions{justify-content:flex-start}.calendar-actions button{flex:1;white-space:normal}}
+
+/* iOS Safari enlarges focused fields when their computed font is below 16px. */
+@media (max-width:760px) {
+  input:not([type="checkbox"]):not([type="range"]), select, textarea { font-size:16px !important; }
+  .storage-upgrade { margin-bottom:18px; }
+}
+.storage-upgrade { border-color:#bad5e5; background:#f3f9fc; margin-bottom:18px; }
+.storage-upgrade p { color:#526f83; line-height:1.7; }

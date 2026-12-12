@@ -39,8 +39,12 @@ test('restore archives current Drive files before writing replacement',async()=>
     if(url.pathname==='/drive/v3/files'&&q.includes("name = 'Time Audit'"))return Response.json({files:[{id:'root',name:'Time Audit'}]});
     if(url.pathname==='/drive/v3/files'&&q.includes("name = 'Backups'"))return Response.json({files:backupFolder?[{id:'backups',name:'Backups'}]:[]});
     if(url.pathname==='/drive/v3/files'&&q.includes('Archive before restore'))return Response.json({files:archiveFolder?[{id:'archive',name:'Archive before restore'}]:[]});
+    if(url.pathname==='/drive/v3/files'&&q.includes("name = 'profile.json'"))return Response.json({files:oldPresent?[{id:'old-profile',name:'profile.json'}]:[]});
     if(url.pathname==='/drive/v3/files'&&q.includes('name = '))return Response.json({files:[]});
-    if(url.pathname==='/drive/v3/files'&&q.includes("'root' in parents"))return Response.json({files:oldPresent?[{id:'old-profile',name:'profile.json'},{id:'old-month',name:'entries-2026-10.json'}]:[]});
+    if(url.pathname==='/drive/v3/files'&&q.includes("'root' in parents"))return Response.json({files:oldPresent?[{id:'old-profile',name:'profile.json'},{id:'old-quarter',name:'entries-2026-Q4.json'},{id:'old-layout',name:'entries-layout.json'}]:[]});
+    if(url.pathname==='/drive/v3/files/old-profile'&&init.method!=='PATCH')return Response.json({updatedAt:current.updatedAt});
+    if(url.pathname==='/drive/v3/files/old-quarter'&&init.method!=='PATCH')return Response.json({entries:[oldEntry]});
+    if(url.pathname==='/upload/drive/v3/files/old-profile'&&init.method==='PATCH')return Response.json({});
     if(url.pathname==='/drive/v3/files'&&init.method==='POST'){
       const meta=JSON.parse(init.body);
       if(meta.name==='Backups'){backupFolder=true;return Response.json({id:'backups'});}
@@ -49,7 +53,7 @@ test('restore archives current Drive files before writing replacement',async()=>
     }
     if(url.pathname.startsWith('/drive/v3/files/')&&init.method==='PATCH'){
       moves.push([url.pathname,url.searchParams.get('addParents')]);
-      if(moves.length===2)oldPresent=false;
+      if(moves.length===3)oldPresent=false;
       return Response.json({id:url.pathname.split('/').at(-1)});
     }
     if(url.pathname==='/upload/drive/v3/files'&&init.method==='POST'){
@@ -60,8 +64,8 @@ test('restore archives current Drive files before writing replacement',async()=>
   try{
     const result=await restoreDriveBackup(current,snapshot,'token');
     assert.deepEqual(result.state.entries.map(item=>item.id),['restored']);
-    assert.equal(moves.length,2);
-    assert.ok(uploads[0].includes('before-restore-'));
-    assert.ok(uploads.some(body=>body.includes('entries-2026-10.json')));
+    assert.equal(moves.length,3);
+    assert.ok(uploads.some(body=>body.includes('before-restore-')));
+    assert.ok(uploads.some(body=>body.includes('entries-2026-Q4.json')));
   }finally{globalThis.fetch=original;}
 });

@@ -20,8 +20,7 @@ function Explanation({id,lines,locale,goCalendar}:{id:Section;lines:string[];loc
   return <div id={`explain-${id}`} className="insight-explanation" role="note"><strong>{locale==='zh-TW'?'資料怎麼看':'How to read this'}</strong><p className="insight-premise">{locale==='zh-TW'?'以下依你的紀錄與主觀評分提供觀察線索；不能單憑這些數字判定客觀效益、心理界線或因果關係。':'These observations use your entries and subjective ratings. The numbers alone cannot establish objective benefits, personal boundaries, or causes.'}</p>{lines.map((line,index)=><p key={index}>{line}</p>)}{id==='goals'&&<button className="text-button" onClick={goCalendar}><CalendarDays size={15}/>{locale==='zh-TW'?'到日曆為紀錄關聯目標':'Open Calendar to link entries to a goal'}</button>}</div>;
 }
 
-export default function InsightsPage({audit,entries,locale,goCalendar,mutate}:{audit:AuditState;entries:Entry[];locale:Locale;goCalendar:()=>void;mutate:(fn:(s:AuditState)=>AuditState)=>void}){
-  const [range,setRange]=useState<InsightRange>('7d');
+export default function InsightsPage({audit,entries,locale,range,setRange,goCalendar,mutate}:{audit:AuditState;entries:Entry[];locale:Locale;range:InsightRange;setRange:(range:InsightRange)=>void;goCalendar:()=>void;mutate:(fn:(s:AuditState)=>AuditState)=>void}){
   const [open,setOpen]=useState<Section|null>(null);
   const [rhythmCategory,setRhythmCategory]=useState('all');
   const [start,end]=insightWindow(range,new Date());

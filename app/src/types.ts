@@ -75,6 +75,8 @@ export interface AuditState {
   customActivities?: CustomActivity[];
   categoryOverrides?: Record<string, string>;
   restoreEpoch?: string;
+  // Device-local metadata; never copied into Drive's profile.json.
+  entryCache?: {initialized:boolean;loadedQuarters:string[];dirtyQuarters:string[]};
   updatedAt: string;
 }
 

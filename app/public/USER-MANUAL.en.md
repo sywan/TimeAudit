@@ -1,4 +1,4 @@
-# Time Audit User Guide (V1.25.1)
+# Time Audit User Guide (V1.30)
 
 © 2026–2027 Shu-Yen Wan（萬書言）
 
@@ -30,7 +30,7 @@ Read the review cards, open source entries, and decide whether a pattern fits yo
 
 ## 6. Sync, backup, and privacy
 
-After Drive authorization, use the top-bar sync button and watch its progress. Make sure both devices sync before switching. In **Settings → Backup & restore**, sync first and create an independent JSON copy in your Google Drive. You can inspect a copy before restoring it; the current Drive files are archived first. Update other devices to V1.25.1 before syncing after a restore. You can also download JSON or CSV locally and import JSON. Settings also includes language, font/sidebar size, reminders while the browser is open, activity category management, optional IPIP-50, and update checks.
+After Drive authorization, use the top-bar sync button and watch its progress. Make sure both devices sync before switching. When V1.30 first finds older monthly files, choose **Back up and upgrade data**. It backs up, verifies quarterly files, and archives originals. Routine views load relevant quarters only. In Settings, use **Load all history and update Sheet** for a complete spreadsheet mirror. In **Settings → Backup & restore**, sync first and create an independent JSON copy in your Google Drive. You can inspect a copy before restoring it; the current Drive files are archived first. Update other devices to V1.30 before syncing after a restore. You can also download JSON or CSV locally and import JSON. Settings also includes language, font/sidebar size, reminders while the browser is open, activity category management, optional IPIP-50, and update checks.
 
 To introduce Time Audit to someone, open **Settings → Share Time Audit** and show the QR code. Tap it to enlarge, copy the site link, or download the image. The shared link contains none of your personal entries.
 

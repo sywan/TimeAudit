@@ -1,6 +1,8 @@
 # Time Audit
 
-**目前開發版本：V1.25.1版。** © 2026–2027 Shu-Yen Wan（萬書言）。[版權聲明](./app/public/copyright.html)。
+**目前開發版本：V1.30版。** © 2026–2027 Shu-Yen Wan（萬書言）。[版權聲明](./app/public/copyright.html)。
+
+V1.30 將活動紀錄從每月檔案安全升級為每季檔案：升級前先備份，驗證後封存舊檔；平常只讀取所查看期間的資料。手機輸入欄位採用不會觸發 iPhone 自動放大的字體大小。
 
 V1.25.1 在「設定」加入可掃描的 Time Audit QR Code 與分享入口。
 
@@ -54,7 +56,7 @@ The app publisher performs this setup once. End users only click the Google sign
 3. Create an **OAuth 2.0 Web application** client. Add the local and deployed site origins under Authorized JavaScript origins, for example `http://127.0.0.1:5173` and the final `https://…` site origin.
 4. Copy `app/.env.example` to `app/.env.local` and set `VITE_GOOGLE_CLIENT_ID`. For deployment, provide that build variable in the hosting build environment and rebuild.
 
-The ID is a public browser client identifier, not a secret. Do not put a client secret in the web app. The app requests `https://www.googleapis.com/auth/drive.file` for Drive sync. Google Calendar access is not requested in V1.25.1. It creates a `Time Audit` folder, monthly JSON files, `profile.json`, and a Sheet mirror in **each user's own Drive**. The publisher's Site stores no journal entries. The user's browser keeps an IndexedDB cache for offline use. In Settings, **Create Drive backup** first syncs, then stores a separate JSON snapshot in `Time Audit/Backups`. Restoring a snapshot archives the current split Drive files and marks a new restore generation so an older local cache on an updated device cannot silently merge old entries back. Update other devices to V1.25.1 before reconnecting them after a restore.
+The ID is a public browser client identifier, not a secret. Do not put a client secret in the web app. The app requests `https://www.googleapis.com/auth/drive.file` for Drive sync. Google Calendar access is not requested in V1.30. It creates a `Time Audit` folder, quarterly `entries-YYYY-Qn.json` files, `profile.json`, and a Sheet mirror in **each user's own Drive**. The publisher's Site stores no journal entries. The user's browser keeps an IndexedDB cache for offline use. In Settings, **Create Drive backup** first loads all historical quarters and syncs, then stores a separate JSON snapshot in `Time Audit/Backups`. Restoring a snapshot archives the current split Drive files and marks a new restore generation so an older local cache on an updated device cannot silently merge old entries back. Update other devices to V1.30 before reconnecting them after a restore. Existing monthly data requires a one-time, user-triggered upgrade; the app makes a Drive backup and verifies quarterly files before archiving the monthly originals. Routine sync loads only the quarters needed for the current view. Use **Load all history and update Sheet** in Settings to refresh the complete spreadsheet mirror.
 
 ## Optional YouVersion verse text setup
 

@@ -4,6 +4,7 @@ import { mergeCompassItems } from './compass.ts';
 import {mergeJournalVersions} from './journal.ts';
 import {mergeExperiments} from './experiments.ts';
 import {mergeInsightFeedback} from './insightFeedback.ts';
+import {groupByQuarter,quarterKeysForRange} from './quarters.ts';
 
 const DRIVE='https://www.googleapis.com/drive/v3';
 const UPLOAD='https://www.googleapis.com/upload/drive/v3';
@@ -83,7 +84,59 @@ export function validateBackupPayload(value:unknown):BackupPayload {
 }
 
 const backupName=(prefix:string)=>`${prefix}-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;
-const dataFile=(name:string)=>name==='profile.json'||/^(entries-\d{4}-\d{2}|compass-(value|goal)-.+|questionnaire-.+|journal-.+|experiment-.+|insight-feedback-.+)\.json$/.test(name);
+const dataFile=(name:string)=>name==='profile.json'||name==='entries-layout.json'||/^(entries-\d{4}-(?:\d{2}|Q[1-4])|compass-(value|goal)-.+|questionnaire-.+|journal-.+|experiment-.+|insight-feedback-.+)\.json$/.test(name);
+const monthlyName=/^entries-\d{4}-\d{2}\.json$/;
+const quarterlyName=/^entries-(\d{4}-Q[1-4])\.json$/;
+const layoutName='entries-layout.json';
+
+export class MigrationRequiredError extends Error {
+  constructor(){super('Quarterly storage upgrade requires confirmation.');this.name='MigrationRequiredError';}
+}
+
+export async function inspectDriveStorage(token:string):Promise<{requiresUpgrade:boolean;legacyMonths:number}> {
+  const folder=await createFolder(token);
+  const files=await listFiles(folder,token);
+  const legacyMonths=files.filter(file=>monthlyName.test(file.name)).length;
+  return {requiresUpgrade:legacyMonths>0&&!files.some(file=>file.name===layoutName),legacyMonths};
+}
+
+async function migrateMonthlyFiles(local:AuditState,token:string,folderId:string,files:DriveFile[],onProgress?:SyncProgressReporter):Promise<{files:DriveFile[];entries:Entry[]}> {
+  const months=files.filter(file=>monthlyName.test(file.name));
+  const quarters=files.filter(file=>quarterlyName.test(file.name));
+  onProgress?.({stage:'download',completed:0,total:months.length+quarters.length});
+  let completed=0;
+  const read=async(file:DriveFile)=>{
+    const data=await getJson<{entries:Entry[]}>(file,token);
+    onProgress?.({stage:'download',completed:++completed,total:months.length+quarters.length});
+    if(!Array.isArray(data.entries))throw new Error(`Damaged entry file: ${file.name}`);
+    return data.entries;
+  };
+  const legacy=(await Promise.all(months.map(read))).flat();
+  const existing=(await Promise.all(quarters.map(read))).flat();
+  const first=mergeEntries(legacy,existing);
+  const merged=mergeEntries(first.entries,local.entries);
+  if(first.conflicts.length||merged.conflicts.length)throw new Error('The storage upgrade found conflicting entries. Existing monthly files were left unchanged.');
+  const groups=groupByQuarter(merged.entries);
+  // Preserve a complete independent copy before creating any new live files.
+  await createDriveBackup({...local,entries:merged.entries},token,'before-quarter-migration');
+  onProgress?.({stage:'upload',completed:0,total:groups.size+1});
+  let written=0;
+  for(const [key,entries] of groups){
+    const name=`entries-${key}.json`;
+    await putJson(name,folderId,{schemaVersion:'0.2',entries},token);
+    const file=await findFile(name,token,folderId);
+    if(!file)throw new Error(`Could not verify ${name}`);
+    const verified=await getJson<{entries:Entry[]}>(file,token);
+    if(JSON.stringify(verified.entries)!==JSON.stringify(entries))throw new Error(`Verification failed for ${name}`);
+    onProgress?.({stage:'upload',completed:++written,total:groups.size+1});
+  }
+  const backupFolder=await ensureFolder('Backups',token,folderId);
+  const archive=await ensureFolder(`Archive before quarterly upgrade ${new Date().toISOString().replace(/[:.]/g,'-')}`,token,backupFolder);
+  for(const file of months)await moveFile(file.id,folderId,archive,token);
+  await putJson(layoutName,folderId,{format:'time-audit-quarterly',version:2,completedAt:new Date().toISOString()},token);
+  onProgress?.({stage:'upload',completed:++written,total:groups.size+1});
+  return {files:await listFiles(folderId,token),entries:merged.entries};
+}
 
 export async function createDriveBackup(state:AuditState,token:string,prefix='backup'):Promise<DriveBackup> {
   const root=await createFolder(token);
@@ -97,7 +150,7 @@ export async function createDriveBackup(state:AuditState,token:string,prefix='ba
 export async function listDriveBackups(token:string):Promise<DriveBackup[]> {
   const root=await createFolder(token);
   const folder=await ensureFolder('Backups',token,root);
-  return (await listFiles(folder,token)).filter(file=>/^(backup|before-restore)-.+\.json$/.test(file.name)).map(file=>({id:file.id,name:file.name,createdAt:file.createdTime??''})).sort((a,b)=>b.name.localeCompare(a.name));
+  return (await listFiles(folder,token)).filter(file=>/^(backup|before-restore|before-quarter-migration)-.+\.json$/.test(file.name)).map(file=>({id:file.id,name:file.name,createdAt:file.createdTime??''})).sort((a,b)=>b.name.localeCompare(a.name));
 }
 
 export async function readDriveBackup(id:string,token:string):Promise<BackupPayload> {
@@ -112,7 +165,9 @@ async function moveFile(fileId:string,from:string,to:string,token:string):Promis
 export async function restoreDriveBackup(current:AuditState,snapshot:AuditState,token:string,onProgress?:SyncProgressReporter):Promise<{state:AuditState;folderId:string}> {
   // Before replacing the live files, keep both an immutable local-state copy
   // and the existing split Drive files in a dated archive folder.
-  await createDriveBackup(current,token,'before-restore');
+  const complete=await syncWithDrive(current,token,onProgress,{forceAll:true});
+  if(complete.conflicts.length)throw new Error('Resolve sync conflicts before restoring a backup.');
+  await createDriveBackup(complete.state,token,'before-restore');
   const root=await createFolder(token);
   const backupFolder=await ensureFolder('Backups',token,root);
   const archive=await ensureFolder(`Archive before restore ${new Date().toISOString().replace(/[:.]/g,'-')}`,token,backupFolder);
@@ -121,7 +176,7 @@ export async function restoreDriveBackup(current:AuditState,snapshot:AuditState,
   try{
     for(const file of oldFiles){await moveFile(file.id,root,archive,token);moved.push(file);}
     const restored=withV09CategoryDefaults({...snapshot,restoreEpoch:new Date().toISOString(),updatedAt:new Date().toISOString()});
-    const result=await syncWithDrive(restored,token,onProgress);
+    const result=await syncWithDrive(restored,token,onProgress,{forceAll:true,allowMigration:true});
     if(result.conflicts.length)throw new Error('The restored copy conflicts with current Drive files.');
     return {state:result.state,folderId:result.folderId};
   }catch(error){
@@ -156,10 +211,19 @@ export function mergeEntries(local:Entry[],remote:Entry[]):{entries:Entry[];conf
   return {entries:[...map.values()],conflicts};
 }
 
-export async function syncWithDrive(local:AuditState,token:string,onProgress?:SyncProgressReporter):Promise<{state:AuditState;conflicts:SyncConflict[];folderId:string}>{
+export interface SyncOptions {requestedQuarters?:string[];allowMigration?:boolean;forceAll?:boolean;}
+export interface SyncResult {state:AuditState;conflicts:SyncConflict[];folderId:string;availableQuarters:string[];migrated:boolean;}
+
+export async function syncWithDrive(local:AuditState,token:string,onProgress?:SyncProgressReporter,options:SyncOptions={}):Promise<SyncResult>{
   onProgress?.({stage:'discover',completed:0,total:0});
   const folderId=await createFolder(token);
-  const files=await listFiles(folderId,token);
+  let files=await listFiles(folderId,token);
+  let migrated=false;
+  if(files.some(file=>monthlyName.test(file.name))){
+    if(!options.allowMigration&&!files.some(file=>file.name===layoutName))throw new MigrationRequiredError();
+    const result=await migrateMonthlyFiles(local,token,folderId,files,onProgress);
+    files=result.files;migrated=true;
+  }
   const profileFile=files.find(f=>f.name==='profile.json');
   const valueFiles=files.filter(f=>/^compass-value-.+\.json$/.test(f.name));
   const goalFiles=files.filter(f=>/^compass-goal-.+\.json$/.test(f.name));
@@ -167,8 +231,16 @@ export async function syncWithDrive(local:AuditState,token:string,onProgress?:Sy
   const journalFiles=files.filter(f=>/^journal-.+\.json$/.test(f.name));
   const experimentFiles=files.filter(f=>/^experiment-.+\.json$/.test(f.name));
   const feedbackFiles=files.filter(f=>/^insight-feedback-.+\.json$/.test(f.name));
-  const monthFiles=files.filter(f=>/^entries-\d{4}-\d{2}\.json$/.test(f.name));
-  const readTotal=Number(Boolean(profileFile))+valueFiles.length+goalFiles.length+questionnaireFiles.length+journalFiles.length+experimentFiles.length+feedbackFiles.length+monthFiles.length;
+  const quarterFiles=files.filter(f=>quarterlyName.test(f.name));
+  const now=Date.now();
+  const requested=new Set([...quarterKeysForRange(now-30*86_400_000,now),...(options.requestedQuarters??[])]);
+  const localGroups=groupByQuarter(local.entries);
+  const localDirty=local.entryCache?.initialized?local.entryCache.dirtyQuarters:[...localGroups.keys()];
+  for(const key of localDirty)requested.add(key);
+  if(options.forceAll)for(const key of localGroups.keys())requested.add(key);
+  if(options.forceAll||migrated)for(const file of quarterFiles)requested.add(file.name.match(quarterlyName)![1]);
+  const selectedFiles=quarterFiles.filter(file=>requested.has(file.name.match(quarterlyName)![1]));
+  const readTotal=Number(Boolean(profileFile))+valueFiles.length+goalFiles.length+questionnaireFiles.length+journalFiles.length+experimentFiles.length+feedbackFiles.length+selectedFiles.length;
   let readDone=0;
   onProgress?.({stage:'download',completed:0,total:readTotal});
   const readJson=async<T>(file:DriveFile):Promise<T>=>{
@@ -204,7 +276,13 @@ export async function syncWithDrive(local:AuditState,token:string,onProgress?:Sy
     const data=await readJson<{feedback:NonNullable<AuditState['insightFeedback']>[number]}|NonNullable<AuditState['insightFeedback']>[number]>(f);
     return 'feedback' in data?data.feedback:data;
   }))).filter(item=>item&&typeof item.id==='string');
-  const remoteEntries=(await Promise.all(monthFiles.map(f=>readJson<{entries:Entry[]}>(f)))).flatMap(x=>x.entries??[]);
+  const remoteByQuarter=new Map<string,Entry[]>();
+  await Promise.all(selectedFiles.map(async file=>{
+    const data=await readJson<{entries:Entry[]}>(file);
+    if(!Array.isArray(data.entries))throw new Error(`Damaged entry file: ${file.name}`);
+    remoteByQuarter.set(file.name.match(quarterlyName)![1],data.entries);
+  }));
+  const remoteEntries=[...remoteByQuarter.values()].flat();
   const {entries,conflicts}=mergeEntries(localBase.entries,useRemote?remoteEntries:[]);
   const remoteProfileIsNewer=Boolean(profileBase && (remoteEpoch>localEpoch||(profileBase.updatedAt??'')>localBase.updatedAt));
   const state:AuditState=withV09CategoryDefaults({
@@ -230,6 +308,7 @@ export async function syncWithDrive(local:AuditState,token:string,onProgress?:Sy
     experiments:mergeExperiments(localBase.experiments??[],profileBase?.experiments??[],useRemote?remoteExperiments:[]),
     insightFeedback:mergeInsightFeedback(localBase.insightFeedback??[],profileBase?.insightFeedback??[],useRemote?remoteFeedback:[]),
     entries,
+    entryCache:{initialized:true,loadedQuarters:[...new Set([...(localBase.entryCache?.loadedQuarters??[]),...requested])].sort(),dirtyQuarters:localDirty},
   });
   // Each completed result has its own Drive file. A newer profile/settings write
   // cannot erase another device's questionnaire, including legacy profile data.
@@ -249,9 +328,10 @@ export async function syncWithDrive(local:AuditState,token:string,onProgress?:Sy
   const pendingValues=state.values.filter(item=>JSON.stringify(remoteValueById.get(item.id))!==JSON.stringify(item));
   const remoteGoalById=new Map(remoteGoals.map(item=>[item.id,item]));
   const pendingGoals=state.goals.filter(item=>JSON.stringify(remoteGoalById.get(item.id))!==JSON.stringify(item));
-  const grouped=new Map<string,Entry[]>();
-  if(!conflicts.length)for(const entry of entries){const month=entry.startAt.slice(0,7);grouped.set(month,[...(grouped.get(month)??[]),entry]);}
-  const writeTotal=pendingValues.length+pendingGoals.length+state.questionnaires.length+pendingJournals.length+pendingExperiments.length+pendingFeedback.length+(conflicts.length?0:grouped.size+1);
+  const grouped=groupByQuarter(entries);
+  const changedQuarters=conflicts.length?[]:[...requested].filter(key=>JSON.stringify(grouped.get(key)??[])!==JSON.stringify(remoteByQuarter.get(key)??[]));
+  const needsLayout=!files.some(file=>file.name===layoutName);
+  const writeTotal=pendingValues.length+pendingGoals.length+state.questionnaires.length+pendingJournals.length+pendingExperiments.length+pendingFeedback.length+(conflicts.length?0:changedQuarters.length+1+Number(needsLayout));
   let writeDone=0;
   onProgress?.({stage:'upload',completed:0,total:writeTotal});
   const writeJson=async(name:string,data:unknown)=>{
@@ -264,10 +344,13 @@ export async function syncWithDrive(local:AuditState,token:string,onProgress?:Sy
   for(const journal of pendingJournals)await writeJson(`journal-${encodeURIComponent(journal.id)}.json`,{schemaVersion:'0.2',journal});
   for(const experiment of pendingExperiments)await writeJson(`experiment-${encodeURIComponent(experiment.id)}.json`,{schemaVersion:'0.2',experiment});
   for(const feedback of pendingFeedback)await writeJson(`insight-feedback-${encodeURIComponent(feedback.id)}.json`,{schemaVersion:'0.2',feedback});
-  if(conflicts.length)return {state,conflicts,folderId};
-  for(const [month,items] of grouped)await writeJson(`entries-${month}.json`,{schemaVersion:'0.2',entries:items});
+  const availableQuarters=[...new Set([...quarterFiles.map(file=>file.name.match(quarterlyName)![1]),...grouped.keys()])].sort();
+  if(conflicts.length)return {state,conflicts,folderId,availableQuarters,migrated};
+  for(const key of changedQuarters)await writeJson(`entries-${key}.json`,{schemaVersion:'0.2',entries:grouped.get(key)??[]});
+  if(needsLayout)await writeJson(layoutName,{format:'time-audit-quarterly',version:2,completedAt:new Date().toISOString()});
+  state.entryCache={...state.entryCache!,dirtyQuarters:localDirty.filter(key=>!requested.has(key))};
   await writeJson('profile.json',{schemaVersion:'0.2',values:state.values,goals:state.goals,preferences:state.preferences,questionnaires:state.questionnaires,journals:state.journals??[],experiments:state.experiments,insightFeedback:state.insightFeedback??[],customActivities:state.customActivities??[],categoryOverrides:state.categoryOverrides??{},restoreEpoch:state.restoreEpoch??'',updatedAt:state.updatedAt});
-  return {state,conflicts,folderId};
+  return {state,conflicts,folderId,availableQuarters,migrated};
 }
 
 const sheetCell=(value:string)=>/^[=+\-@]/.test(value)?`'${value}`:value;

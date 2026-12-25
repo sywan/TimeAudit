@@ -3,7 +3,7 @@ import type { CustomActivity } from './types';
 export type Locale = 'zh-TW' | 'en';
 
 const zh = {
-  appName:'Time Audit', tagline:'讓時間，看得見方向。', preview:'預覽模式', previewNote:'此模式僅保存在這台裝置，尚未連結 Google Drive。',
+  appName:'Time Audit · 時光羅盤', tagline:'讓時間，看得見方向。', preview:'預覽模式', previewNote:'此模式僅保存在這台裝置，尚未連結 Google Drive。',
   signIn:'使用 Google 繼續', startPreview:'先預覽介面', googleNotReady:'Google 登入尚待應用擁有者完成一次性設定。',
   welcome:'看見時間的真實樣貌', welcomeText:'記錄日常、回看選擇，讓時間靠近你在乎的事。',
   today:'今天', calendar:'日曆', insights:'分析', reflection:'反思', settings:'設定',
@@ -43,7 +43,7 @@ const zh = {
 };
 
 const en: Record<keyof typeof zh,string> = {
-  appName:'Time Audit', tagline:'See where your time is going.', preview:'Preview mode', previewNote:'Saved only on this device. Google Drive is not connected yet.',
+  appName:'Time Audit · 時光羅盤', tagline:'See where your time is going.', preview:'Preview mode', previewNote:'Saved only on this device. Google Drive is not connected yet.',
   signIn:'Continue with Google', startPreview:'Preview the app', googleNotReady:'Google sign-in awaits one-time setup by the app owner.',
   welcome:'See your time clearly', welcomeText:'Record your day, review your choices, and bring time closer to what matters.',
   today:'Today', calendar:'Calendar', insights:'Insights', reflection:'Reflection', settings:'Settings',

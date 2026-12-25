@@ -1,4 +1,4 @@
-# Time Audit
+# Time Audit · 時光羅盤
 
 **目前開發版本：V1.30版。** © 2026–2027 Shu-Yen Wan（萬書言）。[版權聲明](./app/public/copyright.html)。
 

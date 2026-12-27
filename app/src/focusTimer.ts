@@ -1,15 +1,16 @@
 export type FocusMode='quiet'|'challenge';
 export type TimerPhase='focus'|'shortBreak'|'longBreak';
 export type TimerStatus='ready'|'running'|'paused'|'review';
+export type TimerSound='soft'|'bell'|'wood'|'digital'|'custom';
 export interface FocusTimerState {
   mode:FocusMode; phase:TimerPhase; status:TimerStatus;
   focusMinutes:number; shortBreakMinutes:number; longBreakMinutes:number; longBreakEvery:number;
-  autoBreak:boolean; sound:boolean; vibrate:boolean; volume:number;
+  autoBreak:boolean; sound:boolean; vibrate:boolean; volume:number; startSound:TimerSound; endSound:TimerSound;
   activityId:string; round:number; startedAt:number|null; deadline:number|null; remainingMs:number;
   completedAt:number|null; outcome:'completed'|'interrupted'|null;
   lastBreak?:{startAt:number;endAt:number};
 }
-export const defaultFocusTimer=():FocusTimerState=>({mode:'quiet',phase:'focus',status:'ready',focusMinutes:25,shortBreakMinutes:5,longBreakMinutes:15,longBreakEvery:4,autoBreak:false,sound:true,vibrate:false,volume:0.35,activityId:'',round:1,startedAt:null,deadline:null,remainingMs:25*60_000,completedAt:null,outcome:null});
+export const defaultFocusTimer=():FocusTimerState=>({mode:'quiet',phase:'focus',status:'ready',focusMinutes:25,shortBreakMinutes:5,longBreakMinutes:15,longBreakEvery:4,autoBreak:false,sound:true,vibrate:false,volume:0.35,startSound:'soft',endSound:'soft',activityId:'',round:1,startedAt:null,deadline:null,remainingMs:25*60_000,completedAt:null,outcome:null});
 export const phaseDuration=(s:FocusTimerState)=>60_000*(s.phase==='focus'?s.focusMinutes:s.phase==='shortBreak'?s.shortBreakMinutes:s.longBreakMinutes);
 export const timeRemaining=(s:FocusTimerState,now:number)=>s.status==='running'&&s.deadline!==null?Math.max(0,s.deadline-now):s.remainingMs;
 // A monotonic clock keeps a live countdown steady if the device wall clock changes.

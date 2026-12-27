@@ -3,7 +3,7 @@ import {Bell,BookOpen,Check,Clock3,Pause,Play,RotateCcw,Volume2,VolumeX} from 'l
 import {activityLabel,categories,translate,type Locale} from './i18n';
 import {activeEntries,categoryOf,type AuditState,type Entry} from './types';
 import {loadTimerSound,saveTimerSound} from './storage';
-import {completeTimer,defaultFocusTimer,nextBreak,phaseDuration,timeRemaining,type FocusTimerState} from './focusTimer';
+import {completeTimer,defaultFocusTimer,monotonicRemaining,nextBreak,phaseDuration,timeRemaining,visibleSeconds,type FocusTimerState} from './focusTimer';
 import './focus.css';
 
 const dateInput=(stamp:number)=>{const d=new Date(stamp),pad=(n:number)=>String(n).padStart(2,'0');return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;};
@@ -17,7 +17,8 @@ function notify(locale:Locale,phase:FocusTimerState['phase']){
 export default function FocusPage({audit,locale,sub,entries,onSave}:{audit:AuditState;locale:Locale;sub:string;entries:Entry[];onSave:(entry:Entry)=>void}){
   const zh=locale==='zh-TW',key=`timeAuditFocus:${sub}`;
   const [timer,setTimer]=useState<FocusTimerState>(()=>{try{const saved=JSON.parse(localStorage.getItem(key)??'null');return saved&&typeof saved==='object'?{...defaultFocusTimer(),...saved}:defaultFocusTimer();}catch{return defaultFocusTimer();}});
-  const [now,setNow]=useState(Date.now());
+  const [now,setNow]=useState(()=>performance.now());
+  const clockAnchor=useRef<{wallDeadline:number;monoDeadline:number}|null>(null);
   const [reviewStart,setReviewStart]=useState(''),[reviewEnd,setReviewEnd]=useState(''),[reviewActivity,setReviewActivity]=useState(''),[reason,setReason]=useState(''),[message,setMessage]=useState('');
   const previousStatus=useRef(timer.status);
   const previousPhase=useRef(timer.phase);
@@ -27,15 +28,27 @@ export default function FocusPage({audit,locale,sub,entries,onSave}:{audit:Audit
   const play=(kind:'start'|'end')=>{if(!timer.sound)return;const blob=customSounds.current[kind];if(!blob){chime(kind,timer.volume);return;}const url=URL.createObjectURL(blob);const sound=new Audio(url);sound.volume=timer.volume;sound.onended=()=>URL.revokeObjectURL(url);sound.onerror=()=>URL.revokeObjectURL(url);void sound.play().catch(()=>URL.revokeObjectURL(url));};
   const chooseSound=async(kind:'start'|'end',file:File|undefined)=>{if(!file)return;if(!file.type.startsWith('audio/')||file.size>2*1024*1024){setMessage(zh?'請選擇小於 2 MB 的音訊檔。':'Choose an audio file smaller than 2 MB.');return;}await saveTimerSound(sub,kind,file);customSounds.current[kind]=file;setCustomSoundNames(names=>({...names,[kind]:file.name}));setMessage(zh?'自訂提示音已儲存在這台裝置。':'Custom sound saved on this device.');};
   useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(timer));}catch{/* Private mode may block storage. */}},[key,timer]);
-  useEffect(()=>{const tick=()=>setNow(Date.now());const id=setInterval(tick,500);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(id);document.removeEventListener('visibilitychange',tick);};},[]);
-  useEffect(()=>{if(timer.status==='running'&&timer.deadline!==null&&now>=timer.deadline){setTimer(current=>current.status==='running'&&current.deadline!==null&&Date.now()>=current.deadline?completeTimer(current,current.deadline):current);}},[now,timer.status,timer.deadline]);
+  useEffect(()=>{
+    if(timer.status!=='running'||timer.deadline===null){clockAnchor.current=null;return;}
+    if(clockAnchor.current){clockAnchor.current.monoDeadline+=timer.deadline-clockAnchor.current.wallDeadline;clockAnchor.current.wallDeadline=timer.deadline;}
+    else clockAnchor.current={wallDeadline:timer.deadline,monoDeadline:performance.now()+Math.max(0,timer.deadline-Date.now())};
+  },[timer.status,timer.deadline]);
+  useEffect(()=>{const tick=()=>setNow(performance.now());const id=setInterval(tick,250);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(id);document.removeEventListener('visibilitychange',tick);};},[]);
+  useEffect(()=>{
+    const anchor=clockAnchor.current;
+    if(timer.status==='running'&&timer.deadline!==null&&anchor&&now>=anchor.monoDeadline){
+      const completedAt=Date.now()-Math.max(0,performance.now()-anchor.monoDeadline);
+      setTimer(current=>current.status==='running'&&current.deadline===anchor.wallDeadline?completeTimer(current,completedAt):current);
+    }
+  },[now,timer.status,timer.deadline]);
   useEffect(()=>{if(previousStatus.current==='running'&&timer.status!=='running'&&(timer.outcome==='completed'||previousPhase.current!=='focus')){play('end');if(timer.vibrate)navigator.vibrate?.([100,70,100]);notify(locale,previousPhase.current);}previousStatus.current=timer.status;previousPhase.current=timer.phase;},[timer.status,timer.outcome,timer.phase,timer.sound,timer.volume,timer.vibrate,locale]);
   useEffect(()=>{if(timer.status==='review'){setReviewStart(dateInput(timer.startedAt??Date.now()));setReviewEnd(dateInput(timer.completedAt??Date.now()));setReviewActivity(timer.activityId);}},[timer.status,timer.startedAt,timer.completedAt,timer.activityId]);
-  const remaining=timeRemaining(timer,now),display=`${String(Math.floor(remaining/60_000)).padStart(2,'0')}:${String(Math.floor((remaining%60_000)/1000)).padStart(2,'0')}`;
+  const remaining=timer.status==='running'&&clockAnchor.current?monotonicRemaining(clockAnchor.current.monoDeadline,now):timeRemaining(timer,Date.now());
+  const seconds=visibleSeconds(remaining),display=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
   const change=(patch:Partial<FocusTimerState>)=>setTimer(current=>({...current,...patch}));
   const start=()=>{const current=Date.now();setMessage('');setTimer(s=>({...s,status:'running',startedAt:s.startedAt??current,deadline:current+(s.status==='paused'?s.remainingMs:phaseDuration(s)),remainingMs:s.status==='paused'?s.remainingMs:phaseDuration(s),completedAt:null,outcome:null}));play('start');};
-  const pause=()=>setTimer(s=>({...s,status:'paused',remainingMs:timeRemaining(s,Date.now()),deadline:null}));
-  const stop=()=>setTimer(s=>s.phase==='focus'&&s.startedAt?{...s,status:'review',deadline:null,remainingMs:timeRemaining(s,Date.now()),completedAt:Date.now(),outcome:'interrupted'}:{...s,status:'ready',deadline:null,startedAt:null,remainingMs:phaseDuration(s)});
+  const pause=()=>{const left=clockAnchor.current?monotonicRemaining(clockAnchor.current.monoDeadline,performance.now()):timeRemaining(timer,Date.now());setTimer(s=>({...s,status:'paused',remainingMs:left,deadline:null}));};
+  const stop=()=>{const left=clockAnchor.current?monotonicRemaining(clockAnchor.current.monoDeadline,performance.now()):timeRemaining(timer,Date.now());setTimer(s=>s.phase==='focus'&&s.startedAt?{...s,status:'review',deadline:null,remainingMs:left,completedAt:Date.now(),outcome:'interrupted'}:{...s,status:'ready',deadline:null,startedAt:null,remainingMs:phaseDuration(s)});};
   const setMode=(mode:FocusTimerState['mode'])=>setTimer(s=>({...s,mode,phase:'focus',round:1,remainingMs:s.focusMinutes*60_000}));
   const startBreak=(state:FocusTimerState)=>{if(state.mode==='quiet'){setTimer({...state,status:'ready',phase:'focus',round:1,startedAt:null,deadline:null,remainingMs:state.focusMinutes*60_000,completedAt:null,outcome:null});return;}const next=nextBreak(state);if(state.autoBreak){const t=Date.now();setTimer({...next,status:'running',startedAt:t,deadline:t+phaseDuration(next)});play('start');}else setTimer(next);};
   const saveReview=()=>{

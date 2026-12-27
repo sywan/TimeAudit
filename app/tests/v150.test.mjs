@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultFocusTimer,completeTimer,nextBreak,timeRemaining} from '../src/focusTimer.ts';
+import {defaultFocusTimer,completeTimer,monotonicRemaining,nextBreak,timeRemaining,visibleSeconds} from '../src/focusTimer.ts';
 import {entriesForExport} from '../src/exportDocx.ts';
 import {buildActivitiesCsv} from '../src/exportCsv.ts';
 import {initialState} from '../src/types.ts';
@@ -16,6 +16,14 @@ test('focus deadline uses wall time and review precedes any saved activity',()=>
   const breakEnd=completeTimer({...running,phase:'shortBreak',round:2},start+30*60_000);
   assert.equal(breakEnd.round,3);
   assert.deepEqual(breakEnd.lastBreak,{startAt:start,endAt:start+30*60_000});
+});
+
+test('live countdown follows monotonic elapsed time and never displays zero early',()=>{
+  const monotonicDeadline=10_000+25*60_000;
+  assert.equal(monotonicRemaining(monotonicDeadline,10_000+90_000),23.5*60_000);
+  assert.equal(monotonicRemaining(monotonicDeadline,monotonicDeadline+30_000),0);
+  assert.equal(visibleSeconds(499),1);
+  assert.equal(visibleSeconds(0),0);
 });
 
 test('range CSV clips overnight minutes and keeps original timestamps',()=>{

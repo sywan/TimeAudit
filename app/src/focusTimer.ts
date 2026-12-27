@@ -12,6 +12,9 @@ export interface FocusTimerState {
 export const defaultFocusTimer=():FocusTimerState=>({mode:'quiet',phase:'focus',status:'ready',focusMinutes:25,shortBreakMinutes:5,longBreakMinutes:15,longBreakEvery:4,autoBreak:false,sound:true,vibrate:false,volume:0.35,activityId:'',round:1,startedAt:null,deadline:null,remainingMs:25*60_000,completedAt:null,outcome:null});
 export const phaseDuration=(s:FocusTimerState)=>60_000*(s.phase==='focus'?s.focusMinutes:s.phase==='shortBreak'?s.shortBreakMinutes:s.longBreakMinutes);
 export const timeRemaining=(s:FocusTimerState,now:number)=>s.status==='running'&&s.deadline!==null?Math.max(0,s.deadline-now):s.remainingMs;
+// A monotonic clock keeps a live countdown steady if the device wall clock changes.
+export const monotonicRemaining=(deadline:number,now:number)=>Math.max(0,deadline-now);
+export const visibleSeconds=(remainingMs:number)=>Math.ceil(Math.max(0,remainingMs)/1000);
 export function completeTimer(s:FocusTimerState,now:number):FocusTimerState{
   if(s.phase==='focus')return {...s,status:'review',deadline:null,remainingMs:0,completedAt:now,outcome:'completed'};
   return {...s,status:'ready',phase:'focus',round:s.round+1,deadline:null,startedAt:null,remainingMs:s.focusMinutes*60_000,completedAt:null,outcome:null,lastBreak:s.startedAt?{startAt:s.startedAt,endAt:now}:undefined};

@@ -1,5 +1,6 @@
 export type RatingKey = 'importance' | 'urgency' | 'valueAlignment';
 export type Rating = number | null;
+export interface EntryPhoto { id:string; name:string; width:number; height:number; size:number; }
 
 export interface Entry {
   id: string;
@@ -7,6 +8,7 @@ export interface Entry {
   endAt: string;
   activityId: string;
   customText: string;
+  photos?: EntryPhoto[];
   classification?: { method: 'user' | 'rule_confirmed'; confidence: number; matched?: string };
   ratings: Record<RatingKey, Rating>;
   feeling?: Rating; // 1 very unpleasant, 7 very pleasant; absent on legacy entries.

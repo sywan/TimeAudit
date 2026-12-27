@@ -6,11 +6,24 @@ const pendingSaves = new Map<string, Promise<void>>();
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    const request = indexedDB.open(DB_NAME, 2);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
+      if (!request.result.objectStoreNames.contains('photos')) request.result.createObjectStore('photos');
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+}
+
+export async function savePhoto(sub:string,id:string,blob:Blob):Promise<void>{
+  const db=await openDb();
+  return new Promise((resolve,reject)=>{const tx=db.transaction('photos','readwrite');tx.objectStore('photos').put(blob,`${sub}:${id}`);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});
+}
+
+export async function loadPhoto(sub:string,id:string):Promise<Blob|null>{
+  const db=await openDb();
+  return new Promise((resolve,reject)=>{const tx=db.transaction('photos','readonly');const request=tx.objectStore('photos').get(`${sub}:${id}`);request.onsuccess=()=>resolve(request.result??null);request.onerror=()=>reject(request.error);tx.oncomplete=()=>db.close();});
 }
 
 export async function loadProfile(sub: string): Promise<AuditState | null> {

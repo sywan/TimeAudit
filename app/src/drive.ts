@@ -5,6 +5,7 @@ import {mergeJournalVersions} from './journal.ts';
 import {mergeExperiments} from './experiments.ts';
 import {mergeInsightFeedback} from './insightFeedback.ts';
 import {groupByQuarter,quarterKeysForRange} from './quarters.ts';
+import {loadPhoto,savePhoto} from './storage.ts';
 
 const DRIVE='https://www.googleapis.com/drive/v3';
 const UPLOAD='https://www.googleapis.com/upload/drive/v3';
@@ -34,6 +35,49 @@ async function ensureFolder(name:string,token:string,parent?:string):Promise<str
   return created.id;
 }
 const createFolder=(token:string)=>ensureFolder('Time Audit',token);
+const photoName=(id:string)=>`photo-${id}.jpg`;
+
+export async function syncEntryPhotos(state:AuditState,token:string,sub:string):Promise<void>{
+  const photos=[...new Map(state.entries.flatMap(entry=>entry.deletedAt?[]:entry.photos??[]).map(photo=>[photo.id,photo])).values()];
+  if(!photos.length)return;
+  const folder=await ensureFolder('Photos',token,await createFolder(token));
+  const existing=new Set((await listFiles(folder,token)).map(file=>file.name));
+  for(const photo of photos){
+    const name=photoName(photo.id);
+    if(existing.has(name))continue;
+    const blob=await loadPhoto(sub,photo.id);
+    if(!blob)throw new Error(`Photo ${photo.name} is missing on this device; entry data was not synced.`);
+    const boundary=`timeaudit_${crypto.randomUUID()}`;
+    const body=new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name,mimeType:'image/jpeg',parents:[folder]})}\r\n--${boundary}\r\nContent-Type: image/jpeg\r\n\r\n`,blob,`\r\n--${boundary}--`],{type:`multipart/related; boundary=${boundary}`});
+    await api<DriveFile>(`${UPLOAD}/files?uploadType=multipart&fields=id,name`,token,{method:'POST',headers:{'Content-Type':`multipart/related; boundary=${boundary}`},body});
+    existing.add(name);
+  }
+}
+
+export async function readEntryPhoto(sub:string,id:string,token:string|null):Promise<Blob>{
+  const cached=await loadPhoto(sub,id);
+  if(cached)return cached;
+  if(!token)throw new Error('Connect Google Drive to load this photo.');
+  const root=await findFile('Time Audit',token);
+  const folder=root&&await findFile('Photos',token,root.id);
+  const file=folder&&await findFile(photoName(id),token,folder.id);
+  if(!file)throw new Error(`Photo ${id} was not found in Google Drive.`);
+  const response=await fetch(`${DRIVE}/files/${file.id}?alt=media`,{headers:{Authorization:`Bearer ${token}`}});
+  if(!response.ok)throw new Error(`Google Drive photo ${response.status}`);
+  const blob=await response.blob();
+  await savePhoto(sub,id,blob);
+  return blob;
+}
+
+export async function readEntriesForRange(token:string,start:number,end:number):Promise<Entry[]>{
+  const root=await findFile('Time Audit',token);
+  if(!root)return [];
+  const keys=new Set(quarterKeysForRange(start,end));
+  const files=(await listFiles(root.id,token)).filter(file=>quarterlyName.test(file.name)&&keys.has(file.name.match(quarterlyName)![1]));
+  const result=await Promise.all(files.map(file=>getJson<{entries:Entry[]}>(file,token)));
+  for(const data of result)if(!Array.isArray(data.entries))throw new Error('A quarterly entry file is damaged.');
+  return result.flatMap(data=>data.entries);
+}
 
 async function createJsonFile(name:string,parent:string,data:unknown,token:string):Promise<string>{
   const boundary=`timeaudit_${crypto.randomUUID()}`;

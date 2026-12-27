@@ -1,6 +1,6 @@
 {
   "name": "time-audit-app",
-  "version": "1.40",
+  "version": "1.41",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
+    "docx": "^9.21.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

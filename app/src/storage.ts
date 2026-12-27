@@ -6,14 +6,22 @@ const pendingSaves = new Map<string, Promise<void>>();
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 2);
+    const request = indexedDB.open(DB_NAME, 3);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
       if (!request.result.objectStoreNames.contains('photos')) request.result.createObjectStore('photos');
+      if (!request.result.objectStoreNames.contains('timerSounds')) request.result.createObjectStore('timerSounds');
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+}
+
+export async function saveTimerSound(sub:string,kind:'start'|'end',blob:Blob|null):Promise<void>{
+  const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction('timerSounds','readwrite');const store=tx.objectStore('timerSounds');const key=`${sub}:${kind}`;if(blob)store.put(blob,key);else store.delete(key);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});
+}
+export async function loadTimerSound(sub:string,kind:'start'|'end'):Promise<Blob|null>{
+  const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction('timerSounds','readonly');const request=tx.objectStore('timerSounds').get(`${sub}:${kind}`);request.onsuccess=()=>resolve(request.result??null);request.onerror=()=>reject(request.error);tx.oncomplete=()=>db.close();});
 }
 
 export async function savePhoto(sub:string,id:string,blob:Blob):Promise<void>{

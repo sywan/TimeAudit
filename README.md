@@ -1,6 +1,8 @@
 # Time Audit · 時光羅盤
 
-**目前開發版本：V1.41版。** © 2026–2027 Shu-Yen Wan（萬書言）。[版權聲明](./app/public/copyright.html)。
+**目前開發版本：V1.50版。** © 2026–2027 Shu-Yen Wan（萬書言）。[版權聲明](./app/public/copyright.html)。
+
+V1.50 新增安靜陪伴與專注挑戰兩種計時模式：可設定專注／休息時長、輪次、提示音及震動；結束後先確認實際活動與時間再存入紀錄。設定頁可按單日或日期區間選 DOCX、CSV 或兩者 ZIP 匯出。React 中英文 Help 增加功能亮點、搜尋與情境連結。
 
 V1.41 可在每筆活動加入多張照片，照片獨立存於本機快取與使用者自己的 Google Drive `Time Audit/Photos`，不放入季度 JSON。設定頁可選單日或日期區間，匯出包含活動與照片的 DOCX；授權 Drive 後會讀取指定期間的舊季度紀錄。照片會縮小至最長邊 2000 像素，每張原檔上限 20 MB，每筆活動最多 12 張。舊版 JSON 備份保留照片參照，照片原檔仍由 `Photos` 資料夾管理。
 
@@ -22,6 +24,8 @@ A React web app for recording the full 24 hours of each day and reviewing how ti
 
 - Editable start and end times, 5-minute adjustment buttons, activity chips, custom descriptions, three optional 1–7 ratings, and an optional 1–7 activity feeling rating.
 - Multiple photos per activity and a formatted DOCX export for one day or a date range, including photos. Images are stored separately in the user's own Drive `Photos` folder and cached on the device.
+- Two focus timer modes: Quiet companion and Focus challenge. Customize focus and break lengths, rounds, optional automatic breaks, start/end sounds, vibration, and your own device-local audio files. Confirm actual activity and times before saving a focus entry; breaks may be logged separately.
+- One date-range export control for DOCX, CSV, or a ZIP containing both. The Help page includes search and direct links to recording, focus, and export instructions in Traditional Chinese and English.
 - Sleep and rest entries, a calendar overview, day timeline, and backfilling gaps. Google Calendar import is withdrawn pending publisher domain verification; existing Time Audit entries remain editable.
 - Local, explainable keyword suggestions for free text; the user confirms the category and keeps the original description.
 - Duration-weighted category, rating, importance × urgency, and goal charts, including separate unrecorded and unrated time. Data quality, a 7×24 weekly rhythm with category-coloured hour segments, and work recorded outside user-selected hours are also shown.

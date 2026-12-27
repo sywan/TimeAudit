@@ -28,6 +28,7 @@ export async function buildActivitiesDocx(days:ExportDay[],audit:AuditState,loca
       const category=categories.find(item=>item.id===categoryOf(entry.activityId,audit.categoryOverrides));
       const label=activityLabel(locale,entry.activityId,audit.customActivities);
       children.push(new Paragraph({children:[new TextRun({text:`${formatTime(from)}–${formatTime(to)}  `,bold:true,color:'3D7197',font}),new TextRun({text:label,bold:true,font}),new TextRun({text:`  ·  ${category?translate(locale,category.key):''}  ·  ${Math.round((to-from)/60000)} ${zh?'分鐘':'min'}`,color:'6C8190',font})],spacing:{before:140,after:40},keepNext:Boolean(entry.customText||entry.photos?.length)}));
+      if(entry.focus)children.push(new Paragraph({children:[new TextRun({text:zh?`專注計時 · ${entry.focus.mode==='quiet'?'安靜陪伴':'專注挑戰'} · ${entry.focus.outcome==='completed'?'完成':'提前結束'} · 預計 ${entry.focus.plannedMinutes} 分鐘`:`Focus timer · ${entry.focus.mode==='quiet'?'Quiet':'Challenge'} · ${entry.focus.outcome==='completed'?'Completed':'Ended early'} · Planned ${entry.focus.plannedMinutes} min`,font,color:'5F8398'})],indent:{left:240},spacing:{after:55}}));
       if(entry.customText&&entry.activityId!=='other.custom')children.push(new Paragraph({children:[new TextRun({text:entry.customText,font})],spacing:{after:70},indent:{left:240}}));
       for(const photo of entry.photos??[]){
         const blob=await loadPhoto(photo.id);

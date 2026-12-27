@@ -9,6 +9,7 @@ export interface Entry {
   activityId: string;
   customText: string;
   photos?: EntryPhoto[];
+  focus?: {mode:'quiet'|'challenge';plannedMinutes:number;outcome:'completed'|'interrupted';interruptionReason?:string;round:number};
   classification?: { method: 'user' | 'rule_confirmed'; confidence: number; matched?: string };
   ratings: Record<RatingKey, Rating>;
   feeling?: Rating; // 1 very unpleasant, 7 very pleasant; absent on legacy entries.

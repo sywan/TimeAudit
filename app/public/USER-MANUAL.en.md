@@ -1,4 +1,4 @@
-# Time Audit User Guide (V1.30)
+# Time Audit User Guide (V1.50)
 
 © 2026–2027 Shu-Yen Wan（萬書言）
 
@@ -28,9 +28,19 @@ Choose today, the last 3, 7, or 30 days, six months, or one year. Reflection als
 
 Read the review cards, open source entries, and decide whether a pattern fits your experience. Try one small if–then experiment per week, such as “If I start watching a show after dinner, then I will read for ten minutes first.” Compare before and after. Values and goals can be created in Settings and linked to entries. Zero goal minutes can simply mean that data has not been linked.
 
-## 6. Sync, backup, and privacy
+## 6. Focus timer
 
-After Drive authorization, use the top-bar sync button and watch its progress. Make sure both devices sync before switching. When V1.30 first finds older monthly files, choose **Back up and upgrade data**. It backs up, verifies quarterly files, and archives originals. Routine views load relevant quarters only. In Settings, use **Load all history and update Sheet** for a complete spreadsheet mirror. In **Settings → Backup & restore**, sync first and create an independent JSON copy in your Google Drive. You can inspect a copy before restoring it; the current Drive files are archived first. Update other devices to V1.30 before syncing after a restore. You can also download JSON or CSV locally and import JSON. Settings also includes language, font/sidebar size, reminders while the browser is open, activity category management, optional IPIP-50, and update checks.
+Choose Quiet companion for a simple timer, or Focus challenge for focus and break rounds. Set the focus, short break, long break, and round interval. Choose an optional planned activity. Pause, resume, extend by five minutes, or end early. Start and end have different soft chimes; sound, volume, vibration, and browser notifications are optional. You can upload start/end audio files under 2 MB; custom sounds stay on this device.
+
+After a focus round, confirm the actual activity and start/end times. Only **Save entry** adds it to Time Audit. You may skip logging or add a reason for an early ending. For several activities, split the actual time into separate entries in Today or Calendar. In challenge mode, review is followed by a break, which may start automatically if you enable it. The completed break can optionally be logged. A backgrounded or closed browser may delay alerts; the countdown catches up when you return. An unreviewed timer remains on this device; saved entries sync through Drive.
+
+## 7. Export activities
+
+In **Settings → Export activities**, choose one day or a date range, then DOCX, CSV, or Both ZIP. DOCX includes activity photos; CSV includes photo counts and detailed columns. With Drive authorized, the export reads older quarterly entries for the chosen dates. Missing photos raise an error rather than silently producing an incomplete document. Overnight activities appear on each relevant date with the minutes clipped to that day; CSV keeps the original timestamps too.
+
+## 8. Sync, backup, and privacy
+
+After Drive authorization, use the top-bar sync button and watch its progress. Make sure both devices sync before switching. When V1.30 first finds older monthly files, choose **Back up and upgrade data**. It backs up, verifies quarterly files, and archives originals. Routine views load relevant quarters only. In Settings, use **Load all history and update Sheet** for a complete spreadsheet mirror. In **Settings → Backup & restore**, sync first and create an independent JSON copy in your Google Drive. You can inspect a copy before restoring it; the current Drive files are archived first. Update other devices to V1.30 before syncing after a restore. You can also download JSON locally and import JSON; date-range CSV is under Export activities. Settings also includes language, font/sidebar size, reminders while the browser is open, activity category management, optional IPIP-50, and update checks.
 
 To introduce Time Audit to someone, open **Settings → Share Time Audit** and show the QR code. Tap it to enlarge, copy the site link, or download the image. The shared link contains none of your personal entries.
 

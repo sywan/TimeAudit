@@ -1,4 +1,4 @@
-# Time Audit User Guide (V1.51)
+# Time Audit User Guide (V1.52)
 
 © 2026–2027 Shu-Yen Wan（萬書言）
 
@@ -30,7 +30,7 @@ Read the review cards, open source entries, and decide whether a pattern fits yo
 
 ## 6. Focus timer
 
-Choose Quiet companion for a simple timer, or Focus challenge for focus and break rounds. Set the focus, short break, long break, and round interval. Choose an optional planned activity. Pause, resume, extend by five minutes, or end early. Choose and preview separate start and end sounds: soft chime, clear bell, wood tap, or digital tone. Sound, volume, vibration, and browser notifications are optional; sound does not require notification permission. You can upload start/end audio files under 2 MB; custom sounds stay on this device.
+Choose Quiet companion for a simple timer, or Focus challenge for focus and break rounds. Set the focus, short break, long break, and round interval. Choose an optional planned activity. Pause, resume, extend by five minutes, or end early. Choose separate start and end sounds: soft chime, clear bell, wood tap, digital tone, or attention beep. Set each length from 0.5 to 12 seconds; longer alerts repeat and custom files loop or stop at the chosen length. Preview or stop playback. Sound, volume, vibration, and browser notifications are optional; sound does not require notification permission. You can upload start/end audio files under 2 MB; custom sounds stay on this device.
 
 On a phone, the timer can fill the screen in portrait or landscape, and settings can be hidden. After a focus round, confirm the actual activity and start/end times. Choose **Save and continue** to add it to Time Audit, or **Continue without saving**. You may add a reason for an early ending. For several activities, split the actual time into separate entries in Today or Calendar. In challenge mode, review is followed by a break, which may start automatically if you enable it. The completed break can optionally be logged. A backgrounded or closed browser may delay alerts; the countdown catches up when you return. An unreviewed timer remains on this device; saved entries sync through Drive.
 

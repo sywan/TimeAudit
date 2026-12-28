@@ -6,3 +6,4 @@
 @media(max-width:950px) and (orientation:landscape){.focus-clock-card.focus-immersive{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:4px 16px;align-items:center;justify-items:center}.focus-immersive .focus-clock-toolbar{grid-column:1/-1;justify-self:stretch}.focus-immersive .focus-dial{grid-column:1;grid-row:2;width:min(42vw,68dvh);height:min(42vw,68dvh)}.focus-immersive .focus-dial strong{font-size:clamp(2.4rem,8vw,5rem)}.focus-immersive .focus-controls{grid-column:2;grid-row:2;align-content:center}.focus-immersive .focus-controls button{min-height:42px}}
 
 .focus-layout-solo{grid-template-columns:1fr}.focus-layout-solo .focus-clock-card{min-height:420px}
+.focus-sound-row .focus-sound-length{min-width:min(100%,175px);flex:1 1 175px;margin:0;color:#5e7b8f}.focus-sound-length input{accent-color:#4d85ab}.focus-audio-status{margin:4px 0 12px;color:#2f775e;font-size:.82rem;font-weight:700}

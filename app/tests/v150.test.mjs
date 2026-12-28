@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {defaultFocusTimer,completeTimer,monotonicRemaining,nextBreak,timeRemaining,visibleSeconds} from '../src/focusTimer.ts';
+import {soundLength,tonePulses} from '../src/focusSound.ts';
 import {entriesForExport} from '../src/exportDocx.ts';
 import {buildActivitiesCsv} from '../src/exportCsv.ts';
 import {initialState} from '../src/types.ts';
@@ -24,6 +25,17 @@ test('live countdown follows monotonic elapsed time and never displays zero earl
   assert.equal(monotonicRemaining(monotonicDeadline,monotonicDeadline+30_000),0);
   assert.equal(visibleSeconds(499),1);
   assert.equal(visibleSeconds(0),0);
+});
+
+test('attention ringtone repeats for its chosen duration and clips the last pulse',()=>{
+  assert.equal(soundLength(99),12);
+  assert.equal(soundLength(0),0.5);
+  const short=tonePulses('end','attention',0.5);
+  const long=tonePulses('end','attention',8);
+  assert.ok(long.length>short.length);
+  assert.ok(long.every(pulse=>pulse.at+pulse.length<=8));
+  assert.ok(short.every(pulse=>pulse.at+pulse.length<=0.5));
+  assert.equal(defaultFocusTimer().endSoundSeconds,2.5);
 });
 
 test('range CSV clips overnight minutes and keeps original timestamps',()=>{

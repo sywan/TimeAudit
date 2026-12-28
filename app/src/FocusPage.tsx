@@ -4,24 +4,12 @@ import {activityLabel,categories,translate,type Locale} from './i18n';
 import {activeEntries,categoryOf,type AuditState,type Entry} from './types';
 import {loadTimerSound,saveTimerSound} from './storage';
 import {completeTimer,defaultFocusTimer,monotonicRemaining,nextBreak,phaseDuration,timeRemaining,visibleSeconds,type FocusTimerState,type TimerSound} from './focusTimer';
+import {schedulePreset,soundLength} from './focusSound';
 import './focus.css';
 
 const dateInput=(stamp:number)=>{const d=new Date(stamp),pad=(n:number)=>String(n).padStart(2,'0');return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;};
 const bounded=(value:number,min:number,max:number)=>Math.min(max,Math.max(min,Math.round(value)||min));
-const soundNames:{id:TimerSound;zh:string;en:string}[]=[{id:'soft',zh:'柔和提示',en:'Soft chime'},{id:'bell',zh:'清亮鈴聲',en:'Clear bell'},{id:'wood',zh:'木質輕敲',en:'Wood tap'},{id:'digital',zh:'數位提示',en:'Digital tone'},{id:'custom',zh:'我的音訊檔',en:'My audio file'}];
-function chime(context:AudioContext,kind:'start'|'end',style:TimerSound,volume:number){
-  const pitches=style==='bell'?(kind==='start'?[880,1175]:[1175,880,659]):style==='wood'?(kind==='start'?[392,523]:[523,392,330]):style==='digital'?(kind==='start'?[698,988]:[988,698,494]):(kind==='start'?[659,880]:[784,659,523]);
-  const type=style==='wood'?'triangle':style==='digital'?'square':'sine';
-  const length=style==='wood'?0.13:style==='digital'?0.16:style==='bell'?0.68:0.42;
-  const level=style==='digital'?0.035:style==='wood'?0.085:0.12;
-  const t=context.currentTime;
-  for(const [index,frequency] of pitches.entries()){
-    const oscillator=context.createOscillator(),gain=context.createGain(),at=t+index*(style==='bell'?0.24:0.18);
-    oscillator.type=type;oscillator.frequency.value=frequency;
-    gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(volume*level,at+0.015);gain.gain.exponentialRampToValueAtTime(0.001,at+length);
-    oscillator.connect(gain).connect(context.destination);oscillator.start(at);oscillator.stop(at+length+0.02);
-  }
-}
+const soundNames:{id:TimerSound;zh:string;en:string}[]=[{id:'soft',zh:'柔和提示',en:'Soft chime'},{id:'bell',zh:'清亮鈴聲',en:'Clear bell'},{id:'wood',zh:'木質輕敲',en:'Wood tap'},{id:'digital',zh:'數位提示',en:'Digital tone'},{id:'attention',zh:'醒目長鳴',en:'Attention beep'},{id:'custom',zh:'我的音訊檔',en:'My audio file'}];
 function notify(locale:Locale,phase:FocusTimerState['phase']){
   try{if('Notification' in window&&Notification.permission==='granted')new Notification(locale==='zh-TW'?'Time Audit 計時結束':'Time Audit timer finished',{body:phase==='focus'?(locale==='zh-TW'?'請確認實際完成的活動。':'Review what you actually did.'):(locale==='zh-TW'?'休息結束，可以開始下一輪。':'Break finished. Ready for another round.')});}catch{/* Some mobile browsers do not support direct notifications. */}
 }
@@ -31,6 +19,11 @@ export default function FocusPage({audit,locale,sub,entries,onSave}:{audit:Audit
   const [now,setNow]=useState(()=>performance.now());
   const clockAnchor=useRef<{wallDeadline:number;monoDeadline:number}|null>(null);
   const audioContext=useRef<AudioContext|null>(null);
+  const activeSound=useRef<(()=>void)|null>(null);
+  const playbackId=useRef(0);
+  const previewTimeout=useRef<number|null>(null);
+  const [previewing,setPreviewing]=useState<'start'|'end'|null>(null);
+  const [audioStatus,setAudioStatus]=useState('');
   const [settingsOpen,setSettingsOpen]=useState(true);
   const [immersive,setImmersive]=useState(false);
   const [notificationPermission,setNotificationPermission]=useState(()=>typeof Notification==='undefined'?'unsupported':Notification.permission);
@@ -41,13 +34,50 @@ export default function FocusPage({audit,locale,sub,entries,onSave}:{audit:Audit
   const customSounds=useRef<{start:Blob|null;end:Blob|null}>({start:null,end:null});
   const [customSoundNames,setCustomSoundNames]=useState<{start:string;end:string}>({start:'',end:''});
   useEffect(()=>{let live=true;void Promise.all([loadTimerSound(sub,'start'),loadTimerSound(sub,'end')]).then(([start,end])=>{if(live){customSounds.current={start,end};setCustomSoundNames({start:start?'custom':'',end:end?'custom':''});}}).catch(console.warn);return()=>{live=false;};},[sub]);
-  const unlockAudio=()=>{try{audioContext.current??=new window.AudioContext();void audioContext.current.resume();}catch{/* Audio may be unavailable. */}};
-  const play=(kind:'start'|'end',preview=false)=>{
+  useEffect(()=>()=>{activeSound.current?.();if(previewTimeout.current!==null)window.clearTimeout(previewTimeout.current);void audioContext.current?.close();},[]);
+  const stopSound=()=>{
+    playbackId.current+=1;
+    activeSound.current?.();activeSound.current=null;
+    if(previewTimeout.current!==null){window.clearTimeout(previewTimeout.current);previewTimeout.current=null;}
+    setPreviewing(null);setAudioStatus('');
+  };
+  const play=async(kind:'start'|'end',preview=false)=>{
     if(!timer.sound&&!preview)return;
+    stopSound();
+    const request=playbackId.current;
     const style=kind==='start'?timer.startSound:timer.endSound;
-    const blob=style==='custom'?customSounds.current[kind]:null;
-    if(blob){const url=URL.createObjectURL(blob),sound=new Audio(url);sound.volume=timer.volume;sound.onended=()=>URL.revokeObjectURL(url);sound.onerror=()=>URL.revokeObjectURL(url);void sound.play().catch(()=>URL.revokeObjectURL(url));return;}
-    try{audioContext.current??=new window.AudioContext();void audioContext.current.resume();chime(audioContext.current,kind,style==='custom'?'soft':style,timer.volume);}catch{/* Sound may be blocked by the browser. */}
+    const seconds=soundLength(kind==='start'?timer.startSoundSeconds:timer.endSoundSeconds);
+    try{
+      if(!window.AudioContext)throw new Error('AudioContext unavailable');
+      if(!audioContext.current||audioContext.current.state==='closed')audioContext.current=new window.AudioContext();
+      const context=audioContext.current;
+      // Request resume inside the button gesture and report a blocked engine promptly.
+      let timeoutId:number|undefined;
+      try{await Promise.race([context.resume(),new Promise<never>((_,reject)=>{timeoutId=window.setTimeout(()=>reject(new Error('AudioContext resume timed out')),2500);})]);}
+      finally{if(timeoutId!==undefined)window.clearTimeout(timeoutId);}
+      if(context.state!=='running')throw new Error('AudioContext suspended');
+      if(request!==playbackId.current)return;
+      const blob=style==='custom'?customSounds.current[kind]:null;
+      if(style==='custom'&&!blob)throw new Error('Custom sound missing on this device');
+      if(blob){
+        const buffer=await context.decodeAudioData(await blob.arrayBuffer());
+        if(request!==playbackId.current)return;
+        const source=context.createBufferSource(),gain=context.createGain();
+        source.buffer=buffer;source.loop=true;gain.gain.value=Math.max(0,Math.min(1,timer.volume));
+        source.connect(gain).connect(context.destination);
+        source.onended=()=>{source.disconnect();gain.disconnect();};
+        source.start(context.currentTime+0.02);source.stop(context.currentTime+seconds+0.02);
+        activeSound.current=()=>{try{source.stop();}catch{/* Already finished. */}};
+      }else activeSound.current=schedulePreset(context,kind,style,seconds,timer.volume);
+      if(preview){
+        setPreviewing(kind);
+        setAudioStatus(zh?`正在試聽 ${seconds} 秒…`:`Previewing for ${seconds} seconds…`);
+        previewTimeout.current=window.setTimeout(()=>{if(request===playbackId.current){setPreviewing(null);setAudioStatus('');activeSound.current=null;}},seconds*1000+100);
+      }
+    }catch(error){
+      if(request===playbackId.current){setPreviewing(null);setAudioStatus(zh?'無法播放。請檢查裝置音量、靜音設定，或重新點「試聽」。':'Could not play. Check device volume and mute settings, then try Preview again.');}
+      console.warn('Focus sound playback failed',error);
+    }
   };
   const chooseSound=async(kind:'start'|'end',file:File|undefined)=>{if(!file)return;if(!file.type.startsWith('audio/')||file.size>2*1024*1024){setMessage(zh?'請選擇小於 2 MB 的音訊檔。':'Choose an audio file smaller than 2 MB.');return;}await saveTimerSound(sub,kind,file);customSounds.current[kind]=file;setCustomSoundNames(names=>({...names,[kind]:file.name}));change({[kind==='start'?'startSound':'endSound']:'custom'});setMessage(zh?'自訂提示音已儲存在這台裝置。':'Custom sound saved on this device.');};
   useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(timer));}catch{/* Private mode may block storage. */}},[key,timer]);
@@ -64,16 +94,16 @@ export default function FocusPage({audit,locale,sub,entries,onSave}:{audit:Audit
       setTimer(current=>current.status==='running'&&current.deadline===anchor.wallDeadline?completeTimer(current,completedAt):current);
     }
   },[now,timer.status,timer.deadline]);
-  useEffect(()=>{if(previousStatus.current==='running'&&((timer.phase==='focus'&&timer.status==='review'&&timer.outcome==='completed')||(previousPhase.current!=='focus'&&timer.status==='ready'))){play('end');if(timer.vibrate)navigator.vibrate?.([100,70,100]);notify(locale,previousPhase.current);}previousStatus.current=timer.status;previousPhase.current=timer.phase;},[timer.status,timer.outcome,timer.phase,timer.sound,timer.volume,timer.vibrate,locale]);
+  useEffect(()=>{if(previousStatus.current==='running'&&((timer.phase==='focus'&&timer.status==='review'&&timer.outcome==='completed')||(previousPhase.current!=='focus'&&timer.status==='ready'))){void play('end');if(timer.vibrate)navigator.vibrate?.([100,70,100]);notify(locale,previousPhase.current);}previousStatus.current=timer.status;previousPhase.current=timer.phase;},[timer.status,timer.outcome,timer.phase,timer.sound,timer.volume,timer.vibrate,locale]);
   useEffect(()=>{if(timer.status==='review'){setImmersive(false);setReviewStart(dateInput(timer.startedAt??Date.now()));setReviewEnd(dateInput(timer.completedAt??Date.now()));setReviewActivity(timer.activityId);requestAnimationFrame(()=>reviewCard.current?.scrollIntoView({block:'start',behavior:'smooth'}));}},[timer.status,timer.startedAt,timer.completedAt,timer.activityId]);
   const remaining=timer.status==='running'&&clockAnchor.current?monotonicRemaining(clockAnchor.current.monoDeadline,now):timeRemaining(timer,Date.now());
   const seconds=visibleSeconds(remaining),display=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
   const change=(patch:Partial<FocusTimerState>)=>setTimer(current=>({...current,...patch}));
-  const start=()=>{const current=Date.now();setMessage('');setSettingsOpen(false);setImmersive(true);unlockAudio();setTimer(s=>({...s,status:'running',startedAt:s.startedAt??current,deadline:current+(s.status==='paused'?s.remainingMs:phaseDuration(s)),remainingMs:s.status==='paused'?s.remainingMs:phaseDuration(s),completedAt:null,outcome:null}));play('start');};
+  const start=()=>{const current=Date.now();setMessage('');setSettingsOpen(false);setImmersive(true);setTimer(s=>({...s,status:'running',startedAt:s.startedAt??current,deadline:current+(s.status==='paused'?s.remainingMs:phaseDuration(s)),remainingMs:s.status==='paused'?s.remainingMs:phaseDuration(s),completedAt:null,outcome:null}));void play('start');};
   const pause=()=>{const left=clockAnchor.current?monotonicRemaining(clockAnchor.current.monoDeadline,performance.now()):timeRemaining(timer,Date.now());setTimer(s=>({...s,status:'paused',remainingMs:left,deadline:null}));};
   const stop=()=>{const left=clockAnchor.current?monotonicRemaining(clockAnchor.current.monoDeadline,performance.now()):timeRemaining(timer,Date.now());setTimer(s=>s.phase==='focus'&&s.startedAt?{...s,status:'review',deadline:null,remainingMs:left,completedAt:Date.now(),outcome:'interrupted'}:{...s,status:'ready',deadline:null,startedAt:null,remainingMs:phaseDuration(s)});};
   const setMode=(mode:FocusTimerState['mode'])=>setTimer(s=>({...s,mode,phase:'focus',round:1,remainingMs:s.focusMinutes*60_000}));
-  const startBreak=(state:FocusTimerState)=>{if(state.mode==='quiet'){setTimer({...state,status:'ready',phase:'focus',round:1,startedAt:null,deadline:null,remainingMs:state.focusMinutes*60_000,completedAt:null,outcome:null});return;}const next=nextBreak(state);if(state.autoBreak){const t=Date.now();setTimer({...next,status:'running',startedAt:t,deadline:t+phaseDuration(next)});play('start');}else setTimer(next);};
+  const startBreak=(state:FocusTimerState)=>{if(state.mode==='quiet'){setTimer({...state,status:'ready',phase:'focus',round:1,startedAt:null,deadline:null,remainingMs:state.focusMinutes*60_000,completedAt:null,outcome:null});return;}const next=nextBreak(state);if(state.autoBreak){const t=Date.now();setTimer({...next,status:'running',startedAt:t,deadline:t+phaseDuration(next)});void play('start');}else setTimer(next);};
   const saveReview=()=>{
     const a=new Date(reviewStart).getTime(),b=new Date(reviewEnd).getTime();
     if(!reviewActivity||!Number.isFinite(a)||!Number.isFinite(b)||b<=a||b>Date.now()+60_000){setMessage(zh?'請選擇活動及有效的實際時間。':'Choose an activity and valid actual times.');return;}
@@ -93,17 +123,21 @@ export default function FocusPage({audit,locale,sub,entries,onSave}:{audit:Audit
     <div className="focus-side" style={{display:settingsOpen?'grid':'none'}}><section className="card focus-config"><h2>{zh?'本輪設定':'This session'}</h2><label>{zh?'預計活動':'Planned activity'}<select disabled={!canConfigure} value={timer.activityId} onChange={event=>change({activityId:event.target.value})}><option value="">{zh?'稍後選擇':'Choose later'}</option>{categories.map(category=><optgroup key={category.id} label={translate(locale,category.key)}>{category.activities.filter(item=>item.id!=='other.custom').map(item=><option key={item.id} value={item.id}>{activityLabel(locale,item.id)}</option>)}{(audit.customActivities??[]).filter(item=>categoryOf(item.id,audit.categoryOverrides)===category.id).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</optgroup>)}</select></label><div className="focus-settings-grid"><label>{zh?'專注分鐘':'Focus min'}<input type="number" min="1" max="180" disabled={!canConfigure} value={timer.focusMinutes} onChange={e=>{const n=bounded(Number(e.target.value),1,180);change({focusMinutes:n,remainingMs:n*60_000});}}/></label><label>{zh?'短休息':'Short break'}<input type="number" min="1" max="60" disabled={!canConfigure} value={timer.shortBreakMinutes} onChange={e=>change({shortBreakMinutes:bounded(Number(e.target.value),1,60)})}/></label><label>{zh?'長休息':'Long break'}<input type="number" min="1" max="90" disabled={!canConfigure} value={timer.longBreakMinutes} onChange={e=>change({longBreakMinutes:bounded(Number(e.target.value),1,90)})}/></label><label>{zh?'每幾輪長休息':'Long break every'}<input type="number" min="2" max="12" disabled={!canConfigure} value={timer.longBreakEvery} onChange={e=>change({longBreakEvery:bounded(Number(e.target.value),2,12)})}/></label></div>{timer.mode==='challenge'&&<label className="focus-check"><input type="checkbox" checked={timer.autoBreak} onChange={e=>change({autoBreak:e.target.checked})}/>{zh?'確認紀錄後自動開始休息':'Start break after review automatically'}</label>}</section><section className="card focus-config">
       <h2>{zh?'提示方式':'Alerts'}</h2>
       <label className="focus-check"><input type="checkbox" checked={timer.sound} onChange={e=>change({sound:e.target.checked})}/>{timer.sound?<Volume2 size={17}/>:<VolumeX size={17}/>} {zh?'播放提示音':'Play alert sounds'}</label>
-      <p className="focus-setting-help">{zh?'選擇開始與結束的聲音；點「試聽」可立即聽到。提示音不需要通知權限。':'Choose separate start and end sounds. Preview them below. Sounds do not need notification permission.'}</p>
+      <p className="focus-setting-help">{zh?'開始與結束可各自選聲音與長度，點「試聽」播放。較長的提示會重複聲響；自訂音檔也會依設定長度循環或截斷。提示音不需要通知權限。':'Choose separate sounds and lengths for start and end. Preview them below. Longer alerts repeat; custom audio loops or stops at the chosen length. Sounds do not need notification permission.'}</p>
       {(['start','end'] as const).map(kind=><div className="focus-sound-row" key={kind}>
         <label>{kind==='start'?(zh?'開始聲音':'Start sound'):(zh?'結束聲音':'End sound')}
           <select value={kind==='start'?timer.startSound:timer.endSound} onChange={e=>change({[kind==='start'?'startSound':'endSound']:e.target.value as TimerSound})}>
             {soundNames.map(sound=><option key={sound.id} value={sound.id} disabled={sound.id==='custom'&&!customSoundNames[kind]}>{zh?sound.zh:sound.en}</option>)}
           </select>
         </label>
-        <button className="secondary-button" type="button" onClick={()=>play(kind,true)}>{zh?'試聽':'Preview'}</button>
+        <label className="focus-sound-length">{kind==='start'?(zh?'開始長度':'Start length'):(zh?'結束長度':'End length')} · {soundLength(kind==='start'?timer.startSoundSeconds:timer.endSoundSeconds)} {zh?'秒':'sec'}
+          <input type="range" min="0.5" max="12" step="0.5" value={soundLength(kind==='start'?timer.startSoundSeconds:timer.endSoundSeconds)} onChange={e=>change({[kind==='start'?'startSoundSeconds':'endSoundSeconds']:Number(e.target.value)})}/>
+        </label>
+        <button className="secondary-button" type="button" onClick={()=>previewing===kind?stopSound():void play(kind,true)}>{previewing===kind?(zh?'停止':'Stop'):(zh?'試聽':'Preview')}</button>
         <label className="text-button focus-upload">{zh?'上傳音訊':'Upload audio'}<input type="file" accept="audio/*" hidden onChange={event=>{void chooseSound(kind,event.target.files?.[0]);event.target.value='';}}/></label>
         {customSoundNames[kind]&&<button className="text-button" type="button" onClick={()=>{void saveTimerSound(sub,kind,null);customSounds.current[kind]=null;setCustomSoundNames(names=>({...names,[kind]:''}));change({[kind==='start'?'startSound':'endSound']:'soft'});}}>{zh?'移除自訂音':'Remove custom'}</button>}
       </div>)}
+      {audioStatus&&<p className="focus-audio-status" role="status">{audioStatus}</p>}
       {timer.sound&&<label>{zh?'音量':'Volume'}<input type="range" min="0.1" max="1" step="0.1" value={timer.volume} onChange={e=>change({volume:Number(e.target.value)})}/></label>}
       <label className="focus-check"><input type="checkbox" checked={timer.vibrate} onChange={e=>change({vibrate:e.target.checked})}/><Bell size={17}/>{zh?'裝置震動（若支援）':'Vibrate if supported'}</label>
       <div className="focus-notification-block"><strong>{zh?'瀏覽器通知（選用）':'Browser notifications (optional)'}</strong><p>{zh?'通知與提示音分開設定。允許通知後，瀏覽器才可顯示計時結束訊息；背景或關閉時仍可能延遲。':'Notifications are separate from sound. Permission allows a completion message; background delivery may still be delayed.'}</p><button className="secondary-button" type="button" disabled={notificationPermission==='granted'||notificationPermission==='denied'||notificationPermission==='unsupported'} onClick={async()=>{if('Notification' in window)setNotificationPermission(await Notification.requestPermission());}}>{notificationPermission==='granted'?(zh?'已允許通知':'Notifications enabled'):notificationPermission==='denied'?(zh?'通知已封鎖，請到瀏覽器設定開啟':'Blocked in browser settings'):(zh?'允許瀏覽器通知':'Allow browser notifications')}</button></div>

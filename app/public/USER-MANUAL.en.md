@@ -1,4 +1,4 @@
-# Time Audit User Guide (V1.52)
+# Time Audit User Guide (V1.53)
 
 © 2026–2027 Shu-Yen Wan（萬書言）
 
@@ -30,9 +30,15 @@ Read the review cards, open source entries, and decide whether a pattern fits yo
 
 ## 6. Focus timer
 
-Choose Quiet companion for a simple timer, or Focus challenge for focus and break rounds. Set the focus, short break, long break, and round interval. Choose an optional planned activity. Pause, resume, extend by five minutes, or end early. Choose separate start and end sounds: soft chime, clear bell, wood tap, digital tone, or attention beep. Set each length from 0.5 to 12 seconds; longer alerts repeat and custom files loop or stop at the chosen length. Preview or stop playback. Sound, volume, vibration, and browser notifications are optional; sound does not require notification permission. You can upload start/end audio files under 2 MB; custom sounds stay on this device.
+Focus challenge defaults to two rounds: focus → break → focus → break. Phases continue automatically, and the session ends after the final break. Set the round count and focus/break lengths before starting. Quiet companion runs a single timer.
 
-On a phone, the timer can fill the screen in portrait or landscape, and settings can be hidden. After a focus round, confirm the actual activity and start/end times. Choose **Save and continue** to add it to Time Audit, or **Continue without saving**. You may add a reason for an early ending. For several activities, split the actual time into separate entries in Today or Calendar. In challenge mode, review is followed by a break, which may start automatically if you enable it. The completed break can optionally be logged. A backgrounded or closed browser may delay alerts; the countdown catches up when you return. An unreviewed timer remains on this device; saved entries sync through Drive.
+On a phone, setup starts collapsed; use **Show settings** when needed. The timer can fill the available screen in portrait or landscape. Pause, resume, add five minutes, or end early.
+
+Activity logging is off by default, so rounds do not stop for data entry. To log, enable **Automatically log focus activity** and choose an activity before starting. Each focus stretch saves automatically as it ends; breaks are not logged. Pausing or ending early saves the current completed stretch. You can edit saved entries later in Today.
+
+Choose separate start and end sounds: soft chime, clear bell, wood tap, digital tone, or attention beep. Set each length from 0.5 to 12 seconds. Longer alerts repeat; custom files loop or stop at the chosen length. Preview, stop, adjust volume, or mute. Custom sounds stay on this device. Sound does not require browser notification permission.
+
+A backgrounded or closed browser may delay alerts; the timer catches up from elapsed time when you return. Pending reviews left by older versions remain available in Focus.
 
 ## 7. Export activities
 

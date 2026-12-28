@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultFocusTimer,completeTimer,monotonicRemaining,nextBreak,timeRemaining,visibleSeconds} from '../src/focusTimer.ts';
+import {advanceTimer,defaultFocusTimer,completeTimer,monotonicRemaining,nextBreak,timeRemaining,visibleSeconds} from '../src/focusTimer.ts';
 import {soundLength,tonePulses} from '../src/focusSound.ts';
 import {entriesForExport} from '../src/exportDocx.ts';
 import {buildActivitiesCsv} from '../src/exportCsv.ts';
@@ -25,6 +25,26 @@ test('live countdown follows monotonic elapsed time and never displays zero earl
   assert.equal(monotonicRemaining(monotonicDeadline,monotonicDeadline+30_000),0);
   assert.equal(visibleSeconds(499),1);
   assert.equal(visibleSeconds(0),0);
+});
+
+test('default timer runs two focus and break rounds without a review stop',()=>{
+  const base=defaultFocusTimer();
+  assert.equal(base.mode,'challenge');
+  assert.equal(base.targetRounds,2);
+  assert.equal(base.autoLog,false);
+  const start=1_000_000;
+  const running={...base,status:'running',startedAt:start,deadline:start+25*60_000};
+  const first=advanceTimer(running,start+25*60_000);
+  assert.equal(first.timer.phase,'shortBreak');
+  assert.equal(first.timer.status,'running');
+  assert.equal(first.completed.length,1);
+  const full=advanceTimer({...running,autoLog:true},start+60*60_000);
+  assert.equal(full.transitions,4);
+  assert.equal(full.completed.length,2);
+  assert.equal(full.timer.status,'ready');
+  assert.equal(full.timer.outcome,'completed');
+  assert.equal(full.timer.autoLog,false);
+  assert.deepEqual(full.completed.map(item=>item.round),[1,2]);
 });
 
 test('attention ringtone repeats for its chosen duration and clips the last pulse',()=>{
